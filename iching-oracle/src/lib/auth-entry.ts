@@ -1,3 +1,4 @@
+import { PORTABLE } from "@/lib/build-mode";
 const AUTH_ENTRY_KEY = "iching:authEntryConfirmed";
 const AUTH_TOKEN_KEY = "iching:token";
 /** 旧版仅存 session，首次读取时迁移到 localStorage */
@@ -62,7 +63,7 @@ export function clearAuthEntry() {
 
 /** 未确认入内方式时需先走选择页；已有有效登录 token 则视为已确认 */
 export function needsAuthEntryChoice(_hasUser?: boolean): boolean {
-  if (hasAuthEntryConfirmed()) return false;
+  if (PORTABLE || hasAuthEntryConfirmed()) return false;
   if (hasPersistedLoginToken()) return false;
   return true;
 }
@@ -75,7 +76,6 @@ export function buildDivineHref(search?: DivineSearch): string {
   const params = new URLSearchParams();
   for (const [key, val] of Object.entries(search)) {
     if (val === undefined || val === null || val === "") continue;
-    if (key === "return") continue;
     params.set(key, String(val));
   }
   const qs = params.toString();

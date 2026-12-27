@@ -165,7 +165,7 @@ export function GuestUpgradeForm({
         {user && isGuestUser(user) && !offline ? (
           <Link
             to="/login"
-            search={{ signin: true, return: returnTo }}
+            search={{ mode: "account", signin: true, return: returnTo }}
             className="text-center text-xs text-muted-foreground hover:text-foreground"
           >
             已有账号？去登录

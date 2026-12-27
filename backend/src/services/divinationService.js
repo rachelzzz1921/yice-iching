@@ -48,7 +48,25 @@ function parseAiResponse(raw) {
   }
 }
 
+// A fresh casting can have exactly the same question, time and lines as another.
+// Only an explicit client identifier can identify a retry or sync of that casting.
+function normalizeCastId(id) {
+  return typeof id === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(id) ? id : null
+}
+
+async function findCast(db, userId, castId) {
+  if (!castId) return null
+  const prior = await db.query(
+    "SELECT id FROM divinations WHERE user_id=$1 AND ai_response->'meta'->>'castId'=$2 LIMIT 1",
+    [userId, castId],
+  )
+  return prior.rows[0]?.id ?? null
+}
+
 async function saveRecord(db, userId, meta) {
+  const castId = normalizeCastId(meta.castId)
+  const priorId = await findCast(db, userId, castId)
+  if (priorId != null) return priorId
   const hex = resolveHexMeta(meta, meta.result?.facts)
   if (!hex.benName || !hex.benChar || hex.benName === '?' || hex.benChar === '?') {
     throw new Error('卦象数据不完整，无法存档')
@@ -69,33 +87,8 @@ async function saveRecord(db, userId, meta) {
       yao: meta.yao || [],
       fromCache: !!meta.fromCache,
       castMethod: meta.castMethod || null,
+      castId,
     },
-  }
-
-  const recent = await db.query(
-    `SELECT id FROM divinations
-     WHERE user_id=$1 AND question_text=$2
-       AND created_at > NOW() - interval '5 minutes'
-     ORDER BY created_at DESC LIMIT 1`,
-    [userId, meta.question],
-  )
-  if (recent.rows[0]) {
-    const rid = recent.rows[0].id
-    await db.query(
-      `UPDATE divinations
-       SET gua_id=$1, bian_gua_id=$2, changing_line=$3, question_category=$4, ai_response=$5
-       WHERE id=$6 AND user_id=$7`,
-      [
-        hex.benEntry?.id || null,
-        hex.bianEntry?.id || null,
-        meta.changingLine || 0,
-        meta.category,
-        JSON.stringify(aiResponse),
-        rid,
-        userId,
-      ],
-    )
-    return rid
   }
 
   const createdAt = meta.createdAt ? new Date(meta.createdAt) : null
@@ -134,21 +127,15 @@ async function importLocalRecords(db, userId, records) {
       skipped += 1
       continue
     }
-    const tsSec = Number(rec.createdAt) > 0 ? Number(rec.createdAt) / 1000 : Date.now() / 1000
-    const dup = await db.query(
-      `SELECT id FROM divinations
-       WHERE user_id=$1 AND question_text=$2
-         AND created_at BETWEEN to_timestamp($3) - interval '5 minutes'
-                            AND to_timestamp($3) + interval '5 minutes'
-       LIMIT 1`,
-      [userId, rec.question, tsSec],
-    )
-    if (dup.rows.length) {
+    // Numeric IDs were already issued by the web app. Never copy them into a new account.
+    const castId = normalizeCastId(rec.castId) || normalizeCastId(rec.id)
+    if (/^\d+$/.test(String(rec.id)) || !castId || await findCast(db, userId, castId)) {
       skipped += 1
       continue
     }
 
     await saveRecord(db, userId, {
+      castId,
       category: rec.category,
       question: rec.question,
       benName: rec.benName,
@@ -206,6 +193,7 @@ function rowToHistoryRecord(row) {
 
   return {
     id: String(row.id),
+    castId: meta.castId || undefined,
     createdAt: new Date(row.created_at).getTime(),
     category: row.question_category,
     question: row.question_text,

@@ -1,3 +1,4 @@
+import { PORTABLE } from "@/lib/build-mode";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { DivineEntryLink } from "@/components/home/DivineEntryLink";
@@ -51,12 +52,9 @@ const STEPS = [
 ] as const;
 
 function QuestionTeaserPage({ initialCategory }: { initialCategory?: CategoryId }) {
-  const [active, setActive] = useState<CategoryId>(initialCategory ?? "career");
+  const navigate = useNavigate();
+  const active = initialCategory ?? "career";
   const questions = QUESTIONS[active].slice(0, 4);
-
-  useEffect(() => {
-    if (initialCategory) setActive(initialCategory);
-  }, [initialCategory]);
 
   return (
     <div className="home-page-body relative flex min-h-min flex-col home-page-pad">
@@ -72,10 +70,16 @@ function QuestionTeaserPage({ initialCategory }: { initialCategory?: CategoryId 
         {CATEGORIES.map((c) => (
           <button
             key={c.id}
+            aria-pressed={active === c.id}
             type="button"
             onClick={() => {
               playRitualSound("ui-select");
-              setActive(c.id);
+              void navigate({
+                to: EXPLORE_PATH,
+                search: buildExploreSearch({ page: EXPLORE_PAGE_INDEX.questions, category: c.id }),
+                replace: true,
+                resetScroll: false,
+              });
             }}
             className={`rounded-md border px-2.5 py-1 text-[11px] transition ${
               active === c.id ? "border-[var(--gold)] bg-[var(--bagua-active-bg)] text-foreground" : "border-border text-muted-foreground"
@@ -138,19 +142,8 @@ export function HomeExplore({
   );
 
   useEffect(() => {
-    if (initialPage != null) setPageRaw(initialPage);
-  }, [initialPage]);
-
-  useEffect(() => {
-    if (!initialCategory) return;
-    const p = EXPLORE_PAGE_INDEX.questions;
-    setPageRaw(p);
-    void navigate({
-      to: EXPLORE_PATH,
-      search: buildExploreSearch({ page: p, category: initialCategory }),
-      replace: true,
-    });
-  }, [initialCategory, navigate]);
+    setPageRaw(initialPage ?? defaultPage);
+  }, [initialPage, defaultPage]);
 
   const pages = useMemo(
     () => [
@@ -204,14 +197,14 @@ export function HomeExplore({
             </Link>
           </div>
           <p className="mx-auto mt-5 max-w-xs text-[10px] leading-relaxed text-muted-foreground/90">
-            解读后的
+            {PORTABLE ? "本机可起卦、解读和查阅卦档。深入追问需要连接网页版。" : <>解读后的
             <Link
               to="/profile/membership"
               className="mx-0.5 text-[var(--gold)]/85 underline-offset-2 transition hover:text-[var(--gold)] hover:underline"
             >
               深解与追问
             </Link>
-            可开通会员无限使用；单次购买也能继续问透。
+            可开通会员无限使用；单次购买也能继续问透。</>}
           </p>
         </div>
       </div>,
@@ -297,7 +290,7 @@ export function HomeExplore({
           <ArrowRight size={14} className="text-[var(--gold)]" />
         </DivineEntryLink>
         <p className="relative mt-3 text-[10px] tracking-[0.2em] text-muted-foreground">
-          入内前请选择游客试用或账号登录
+          {PORTABLE ? "本机体验 · 卦档保存在当前浏览器" : "入内前请选择游客试用或账号登录"}
         </p>
       </div>,
     ],

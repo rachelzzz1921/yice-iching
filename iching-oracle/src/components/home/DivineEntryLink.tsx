@@ -58,6 +58,8 @@ export function HomeNavProvider({
 type DivineSearch = Record<string, unknown>;
 
 type Props = Omit<LinkProps, "to"> & {
+  className?: string;
+  onClick?: React.MouseEventHandler<HTMLAnchorElement>;
   /** 未在 ReturnPathProvider 内时可显式指定 */
   returnPath?: string;
 };
@@ -73,7 +75,9 @@ export function DivineEntryLink({ search, returnPath: returnPathProp, ...props }
   const { returnPath: ctxReturn } = useContext(ReturnPathContext);
   const currentPath = useCurrentReturnPath();
   const { user, loading } = useAuth();
-  const returnPath = returnPathProp ?? (ctxReturn !== "/" ? ctxReturn : currentPath);
+  // Never nest a question's own return address into the next question.
+  const fallback = /^\/(divine|login)(\?|$)/.test(currentPath) ? "/" : currentPath;
+  const returnPath = returnPathProp ?? (ctxReturn !== "/" ? ctxReturn : fallback);
   const base = typeof search === "object" && search != null ? search : {};
   const divineSearch = { ...base, return: returnPath };
   const divineHref = buildDivineHref(divineSearch);

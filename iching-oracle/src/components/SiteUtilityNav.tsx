@@ -1,3 +1,4 @@
+import { PORTABLE } from "@/lib/build-mode";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { DivineEntryLink, GuardedDivineLink } from "@/components/home/DivineEntryLink";
 import {
@@ -56,12 +57,12 @@ export function SiteUtilityNav({ divineEntry = false }: Props) {
   const menuPanel = (
     <>
       <div className="site-menu-grid">
-        {SITE_MENU_ITEMS.map((item) => (
+        {SITE_MENU_ITEMS.filter((item) => !PORTABLE || item.id !== "membership").map((item) => (
           <MenuNavItem key={item.id} item={item} active={siteNavActive(path, item.to)} />
         ))}
       </div>
 
-      {!loading ? (
+      {!loading && !PORTABLE ? (
         <div className="site-menu-foot">
           {user && !isGuestUser(user) ? (
             <div className="site-menu-account-row">

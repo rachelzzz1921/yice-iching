@@ -26,7 +26,7 @@ export function buildExploreSearch(opts: {
   category?: CategoryId;
 }): ExploreSearch {
   const page =
-    opts.page != null && opts.page > 0 && opts.page < EXPLORE_PAGES.length ? opts.page : undefined;
+    opts.page != null && (opts.page > 0 || !!opts.category) && opts.page >= 0 && opts.page < EXPLORE_PAGES.length ? opts.page : undefined;
   const category = opts.category && isValidCategory(opts.category) ? opts.category : undefined;
   return { ...(category ? { category } : {}), ...(page != null ? { page } : {}) };
 }
@@ -50,9 +50,16 @@ export const homeLocationPath = exploreLocationPath;
 /** 解析站内 return 路径（防开放重定向） */
 export function parseReturnPath(raw: unknown): string | undefined {
   if (typeof raw !== "string" || !raw.trim()) return undefined;
-  const decoded = decodeURIComponent(raw.trim());
-  if (!decoded.startsWith("/") || decoded.startsWith("//")) return undefined;
-  return decoded;
+  // The router already decoded the outer query. Keep nested query values encoded.
+  let path = raw.trim();
+  try {
+    if (!path.startsWith("/")) path = decodeURIComponent(path);
+    const pathname = decodeURIComponent(path.split(/[?#]/, 1)[0]);
+    if (!pathname.startsWith("/") || /^\/[\\/]/.test(pathname) || /[\r\n\t\\]/.test(pathname)) return undefined;
+    return path;
+  } catch {
+    return undefined;
+  }
 }
 
 type RouterLike = Pick<RegisteredRouter, "navigate" | "history">;

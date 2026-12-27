@@ -39,20 +39,27 @@ const SOUND_KEY = "iching:soundEnabled";
 
 let ctx: AudioContext | null = null;
 let unlocked = false;
+let sessionSound: boolean | undefined;
 
 function getCtx(): AudioContext | null {
   if (typeof window === "undefined") return null;
   if (!ctx) {
     const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!Ctx) return null;
-    ctx = new Ctx();
+    try {
+      ctx = new Ctx();
+    } catch {
+      // A browser may block audio. The visual ritual should still run.
+      return null;
+    }
   }
   return ctx;
 }
 
 export function isSoundEnabled(): boolean {
   if (typeof window === "undefined") return false;
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
+  if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return false;
+  if (sessionSound !== undefined) return sessionSound;
   try {
     const raw = window.localStorage.getItem(SOUND_KEY);
     if (raw === "0" || raw === "false") return false;
@@ -64,7 +71,12 @@ export function isSoundEnabled(): boolean {
 
 export function setSoundEnabled(on: boolean) {
   if (typeof window === "undefined") return;
-  window.localStorage.setItem(SOUND_KEY, on ? "1" : "0");
+  try {
+    window.localStorage.setItem(SOUND_KEY, on ? "1" : "0");
+    sessionSound = undefined;
+  } catch {
+    sessionSound = on;
+  }
 }
 
 /** 须在用户手势后调用一次，以解锁 Web Audio */

@@ -1,3 +1,4 @@
+import { PORTABLE } from "@/lib/build-mode";
 import { loadHistory, type CategoryId } from "@/lib/iching";
 
 export type CastMethod = "coin" | "yarrow" | "meihua" | "direct";
@@ -17,7 +18,8 @@ export type ProfileSettings = {
   joinedAt: number;
 };
 
-const PROFILE_KEY = "iching:profile";
+const PROFILE_KEY = PORTABLE ? "iching:profile:portable" : "iching:profile";
+let sessionProfile: ProfileSettings | undefined;
 
 const DEFAULT_PROFILE: ProfileSettings = {
   displayName: "木子同学",
@@ -29,6 +31,7 @@ const DEFAULT_PROFILE: ProfileSettings = {
 
 export function loadProfile(): ProfileSettings {
   if (typeof window === "undefined") return DEFAULT_PROFILE;
+  if (sessionProfile) return sessionProfile;
   try {
     const raw = window.localStorage.getItem(PROFILE_KEY);
     if (!raw) return DEFAULT_PROFILE;
@@ -41,7 +44,12 @@ export function loadProfile(): ProfileSettings {
 export function saveProfile(patch: Partial<ProfileSettings>) {
   if (typeof window === "undefined") return;
   const next = { ...loadProfile(), ...patch };
-  window.localStorage.setItem(PROFILE_KEY, JSON.stringify(next));
+  try {
+    window.localStorage.setItem(PROFILE_KEY, JSON.stringify(next));
+    sessionProfile = undefined;
+  } catch {
+    sessionProfile = next;
+  }
 }
 
 export function profileStats() {

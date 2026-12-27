@@ -6,6 +6,7 @@ import { GuardedDivineLink } from "@/components/home/DivineEntryLink";
 import { LoginSaveCallout } from "@/components/LoginSaveCallout";
 import { PageShell } from "@/components/SiteNav";
 import { useAuth } from "@/lib/auth";
+import { parseReturnPath } from "@/lib/navigation";
 import { ApiError, getToken, isGuestUser } from "@/lib/api";
 import { GuestUpgradeForm } from "@/components/GuestUpgradeForm";
 import { clearRegisterDraft, loadRegisterDraft } from "@/lib/register-draft";
@@ -15,9 +16,7 @@ import { confirmAuthEntry, hasAuthEntryConfirmed, isSameReturnLocation } from "@
 export type LoginMode = "choose" | "account" | "guest";
 
 function safeReturnHref(raw: string): string {
-  const decoded = decodeURIComponent(raw || "/divine");
-  if (!decoded.startsWith("/") || decoded.startsWith("//")) return "/divine";
-  return decoded;
+  return parseReturnPath(raw) ?? "/divine";
 }
 
 function parseLoginMode(raw: unknown, opts: { signin?: boolean; register?: boolean; upgrade?: boolean }): LoginMode {
@@ -385,7 +384,7 @@ function LoginPage() {
             已是游客？
             <Link
               to="/login"
-              search={{ upgrade: true, return: returnHref }}
+              search={{ mode: "account", upgrade: true, return: returnHref }}
               className="ml-1 text-[var(--gold)] hover:underline"
             >
               注册绑定邮箱

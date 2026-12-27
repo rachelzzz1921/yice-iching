@@ -20,7 +20,7 @@ type NavGroup = (typeof EXPLORE_NAV_GROUPS)[number];
 /** 分组与当前页同名时，面包屑只保留一页文案 */
 function formatNavTrail(group: NavGroup, page: NavPage): { phase: string | null; title: string; hint?: string } {
   const hint = "hint" in page ? page.hint : undefined;
-  if (group.label === page.label) {
+  if (String(group.label) === page.label) {
     return { phase: null, title: page.label, hint };
   }
   return { phase: group.label, title: page.label, hint };
@@ -143,7 +143,7 @@ export function HomeFollowNav({ page, onPageChange }: Props) {
                           role="listitem"
                           aria-current={on ? "page" : undefined}
                           aria-label={
-                            group.label === p.label
+                            String(group.label) === p.label
                               ? `${p.label}${p.hint ? `，${p.hint}` : ""}`
                               : `${group.label} · ${p.label}${p.hint ? `，${p.hint}` : ""}`
                           }

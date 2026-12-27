@@ -90,7 +90,7 @@ export function InviteFriendsCard({ className = "", unlimited = false }: Props) 
       {isOfflineGuestToken() ? (
         <p className="mt-4 rounded-lg border border-border bg-secondary/40 px-3 py-2.5 text-xs text-muted-foreground">
           离线游客无法生成邀请链接。请先
-          <Link to="/login" search={{ register: true }} className="mx-1 text-[var(--gold)] hover:underline">
+          <Link to="/login" search={{ mode: "account", return: "/profile/membership", register: true }} className="mx-1 text-[var(--gold)] hover:underline">
             注册账号
           </Link>
           或连接网络后使用云端游客。

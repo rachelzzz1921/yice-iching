@@ -1,3 +1,4 @@
+import { PORTABLE } from "@/lib/build-mode";
 // Minimal I-Ching helper for the prototype.
 // 8 trigrams (先天编号 1-8): 乾 兑 离 震 巽 坎 艮 坤
 // Each represented as bits [bottom, middle, top] where 1 = yang, 0 = yin
@@ -68,8 +69,8 @@ export function yaoFromSum(sum: 6 | 7 | 8 | 9): CoinYao {
     sum === 6 ? "老阴 · 变" : sum === 7 ? "少阳" : sum === 8 ? "少阴" : "老阳 · 变";
   const coins: ("正" | "反")[] =
     sum === 9 ? ["正", "正", "正"]
-      : sum === 8 ? ["正", "反", "反"]
-      : sum === 7 ? ["正", "正", "反"]
+      : sum === 8 ? ["正", "正", "反"]
+      : sum === 7 ? ["正", "反", "反"]
       : ["反", "反", "反"];
   return { coins, sum, yang, changing, label };
 }
@@ -274,13 +275,14 @@ import type { InterpretFacts } from "@/lib/interpret-facts";
 export type HistoryInterpretSection = {
   title: string;
   kind?: string;
-  lines?: { classic?: string; analysis?: string }[];
+  lines?: import("@/lib/interpret-format").InterpretLine[];
   body?: string;
   classic?: string;
   analysis?: string;
 };
 
 export type HistoryRecord = {
+  castId?: string;
   id: string;
   createdAt: number;
   category: CategoryId;
@@ -298,15 +300,33 @@ export type HistoryRecord = {
   followUp?: InterpretFollowUpHints;
 };
 
-const HISTORY_KEY = "iching:history";
+// The HTML preview is independent of accounts and never syncs these records.
+const HISTORY_KEY = PORTABLE ? "iching:archive:portable" : "iching:history";
+let volatileHistory: HistoryRecord[] | null = null;
+
+export function usingTemporaryHistory() {
+  return volatileHistory !== null;
+}
 
 export function loadHistory(): HistoryRecord[] {
   if (typeof window === "undefined") return [];
+  if (volatileHistory) return [...volatileHistory];
   try {
     const raw = window.localStorage.getItem(HISTORY_KEY);
-    return raw ? (JSON.parse(raw) as HistoryRecord[]) : [];
+    const records = raw ? JSON.parse(raw) : [];
+    return Array.isArray(records) ? records : [];
   } catch {
     return [];
+  }
+}
+
+function writeHistory(items: HistoryRecord[]) {
+  const latest = items.slice(0, 100);
+  try {
+    window.localStorage.setItem(HISTORY_KEY, JSON.stringify(latest));
+    volatileHistory = null;
+  } catch {
+    volatileHistory = latest;
   }
 }
 
@@ -314,53 +334,23 @@ export function saveHistoryRecord(rec: HistoryRecord) {
   if (typeof window === "undefined") return;
   if (!rec.benName || rec.benName === "?" || !rec.benChar || rec.benChar === "?") return;
   const all = loadHistory();
-  const idx = all.findIndex((r) => r.id === rec.id);
-  if (idx >= 0) all[idx] = rec;
-  else all.unshift(rec);
-  window.localStorage.setItem(HISTORY_KEY, JSON.stringify(all.slice(0, 100)));
+  const previous = all.find(item => item.id === rec.id);
+  const entry = previous ? { ...rec, createdAt: previous.createdAt } : rec;
+  writeHistory([entry, ...all.filter(item => item.id !== rec.id)].sort((a,b) => b.createdAt - a.createdAt));
 }
 
 export function getHistoryRecord(id: string): HistoryRecord | undefined {
   return loadHistory().find((r) => r.id === id);
 }
 
-/** 云端 id 与本地 UUID 不一致时，按同题相近时间匹配本机档案 */
-export function findNearLocalHistory(
-  question: string,
-  createdAt: number,
-  windowMs = 5 * 60 * 1000,
-): HistoryRecord | undefined {
-  const q = question.trim();
-  return loadHistory().find(
-    (r) => r.question.trim() === q && Math.abs(r.createdAt - createdAt) < windowMs,
-  );
-}
-
 export function resolveHistoryById(id: string): HistoryRecord | undefined {
-  const direct = getHistoryRecord(id);
-  if (direct) return direct;
-  if (/^\d+$/.test(id)) return undefined;
-  return loadHistory().find((r) => r.id === id);
-}
-
-/** 将本机档案 id 对齐为云端 recordId，避免列表点进 404 */
-export function rekeyHistoryRecord(oldId: string, newId: string) {
-  if (typeof window === "undefined" || oldId === newId) return;
-  const all = loadHistory();
-  const idx = all.findIndex((r) => r.id === oldId);
-  if (idx < 0) return;
-  const rec = { ...all[idx], id: newId };
-  const withoutOld = all.filter((r) => r.id !== oldId);
-  const dupIdx = withoutOld.findIndex((r) => r.id === newId);
-  if (dupIdx >= 0) withoutOld[dupIdx] = rec;
-  else withoutOld.unshift(rec);
-  window.localStorage.setItem(HISTORY_KEY, JSON.stringify(withoutOld.slice(0, 100)));
+  return getHistoryRecord(id);
 }
 
 export function deleteHistoryRecord(id: string) {
   if (typeof window === "undefined") return;
   const all = loadHistory().filter((r) => r.id !== id);
-  window.localStorage.setItem(HISTORY_KEY, JSON.stringify(all));
+  writeHistory(all);
 }
 
 export function relativeTime(ts: number): string {

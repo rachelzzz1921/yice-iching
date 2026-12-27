@@ -1,7 +1,6 @@
 import { getGuaciByName } from "@/lib/guaci";
 import {
   hexFromYao,
-  rekeyHistoryRecord,
   type HistoryRecord,
 } from "@/lib/iching";
 
@@ -83,78 +82,25 @@ export function normalizeHistoryRecord(rec: HistoryRecord): HistoryRecord {
   return rec;
 }
 
-/** 云端列表与本地档案合并：同题相近时间优先保留有卦象的一条 */
+/** 同日同题可以有多次独立起卦。只合并同一条存档，读取列表不改动本机数据。 */
 export function mergeHistoryRecords(
   remote: HistoryRecord[],
   local: HistoryRecord[],
 ): HistoryRecord[] {
   const byId = new Map<string, HistoryRecord>();
-  const pickBetter = (a: HistoryRecord, b: HistoryRecord) => {
-    const aOk = !isMissingHex(a.benName, a.benChar);
-    const bOk = !isMissingHex(b.benName, b.benChar);
-    if (aOk && !bOk) return a;
-    if (bOk && !aOk) return b;
-    return a.createdAt >= b.createdAt ? a : b;
-  };
-
-  for (const r of remote.map(normalizeHistoryRecord)) {
-    byId.set(r.id, r);
-  }
-
-  for (const raw of local) {
-    const l = normalizeHistoryRecord(raw);
-    const existing = byId.get(l.id);
-    if (existing) {
-      byId.set(l.id, pickBetter(existing, l));
-      continue;
-    }
-    const near = [...byId.values()].find(
-      (r) =>
-        r.question === l.question &&
-        Math.abs(r.createdAt - l.createdAt) < 5 * 60 * 1000,
-    );
-    if (near) {
-      const picked = pickBetter(near, l);
-      byId.set(near.id, { ...picked, id: near.id });
-      if (l.id !== near.id && !isMissingHex(picked.benName, picked.benChar)) {
-        rekeyHistoryRecord(l.id, near.id);
-      }
-    } else {
-      byId.set(l.id, l);
+  for (const record of [...remote, ...local]) {
+    const current = normalizeHistoryRecord(record);
+    const key = current.castId ?? String(current.id);
+    const prev = byId.get(key);
+    if (!prev || (!isHistoryRecordComplete(prev) && isHistoryRecordComplete(current))) {
+      byId.set(key, current);
     }
   }
-
   return [...byId.values()].sort((a, b) => b.createdAt - a.createdAt);
 }
 
-function historyDayKey(ts: number) {
-  const d = new Date(ts);
-  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
-}
-
-/**
- * 同日同题多次重试：列表只保留最新一条完整卦象，隐藏无效重复项。
- */
 export function compressHistoryList(items: HistoryRecord[]): HistoryRecord[] {
-  const sorted = [...items]
-    .map(normalizeHistoryRecord)
-    .sort((a, b) => b.createdAt - a.createdAt);
-  const groups = new Map<string, HistoryRecord[]>();
-
-  for (const r of sorted) {
-    const key = `${r.category}|${r.question.trim()}|${historyDayKey(r.createdAt)}`;
-    const g = groups.get(key) ?? [];
-    g.push(r);
-    groups.set(key, g);
-  }
-
-  const out: HistoryRecord[] = [];
-  for (const group of groups.values()) {
-    const good = group.filter((r) => !isMissingHex(r.benName, r.benChar));
-    out.push(good[0] ?? group[0]);
-  }
-
-  return out.sort((a, b) => b.createdAt - a.createdAt);
+  return mergeHistoryRecords([], items);
 }
 
 export function isHistoryRecordComplete(rec: HistoryRecord) {

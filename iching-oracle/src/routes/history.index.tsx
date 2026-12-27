@@ -6,7 +6,7 @@ import { PageShell } from "@/components/SiteNav";
 import { ConfirmDeleteDialog } from "@/components/ConfirmDeleteDialog";
 import { GuideStage } from "@/components/GuideCallout";
 import { CATEGORIES, relativeTime, getHistoryRecord, loadHistory, deleteHistoryRecord, type HistoryRecord } from "@/lib/iching";
-import { compressHistoryList, mergeHistoryRecords, normalizeHistoryRecord } from "@/lib/history-display";
+import { compressHistoryList, mergeHistoryRecords } from "@/lib/history-display";
 import { apiHistoryDelete, apiHistoryList, ApiError, isOfflineGuestToken } from "@/lib/api";
 import {
   formatApiErrorMessage,
@@ -34,20 +34,20 @@ function HistoryPage() {
     setError("");
     setNotice("");
     if (isOfflineGuestToken()) {
-      setItems(compressHistoryList(loadHistory().map(normalizeHistoryRecord)));
+      setItems(compressHistoryList(loadHistory()));
       setLoading(false);
       return;
     }
     const local = loadHistory();
     const applyList = (records: HistoryRecord[]) => {
-      setItems(compressHistoryList(mergeHistoryRecords(records, local)));
+      setItems(mergeHistoryRecords(records, local));
     };
     const loadRemote = () =>
       withAuthRetry(() => apiHistoryList(), refresh)
         .then((res) => applyList(res.records))
         .catch((e) => {
           if (local.length) {
-            setItems(compressHistoryList(local.map(normalizeHistoryRecord)));
+            setItems(compressHistoryList(local));
             if (isRecoverableApiFailure(e)) {
               setNotice("云端暂不可用，已显示本机保存的卦象");
             }

@@ -265,7 +265,6 @@ const SPECIAL_YAO_PATTERNS = {
  * @param {number} position 爻位 1-6
  * @param {number} yaoNature 爻性 1=阳 0=阴
  * @param {string} category 问事类别
- * @returns {object} 完整的动爻解读配置
  */
 function getYaoWeight(position, yaoNature, category) {
   const posData = YAO_POSITION_WEIGHTS[position]

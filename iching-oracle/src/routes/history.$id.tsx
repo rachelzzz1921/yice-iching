@@ -1,3 +1,4 @@
+import { PORTABLE } from "@/lib/build-mode";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Trash2, MessageSquare } from "lucide-react";
@@ -22,7 +23,6 @@ import {
   isPresetQuestion,
   getHistoryRecord,
   deleteHistoryRecord,
-  findNearLocalHistory,
   resolveHistoryById,
   type HistoryRecord,
 } from "@/lib/iching";
@@ -79,8 +79,7 @@ function HistoryDetail() {
 
     void withAuthRetry(() => apiHistoryGet(id), refresh)
       .then((r) => {
-        const near = findNearLocalHistory(r.question, r.createdAt);
-        const local = getHistoryRecord(id) ?? near;
+        const local = getHistoryRecord(id);
         const [merged] = mergeHistoryRecords([r], local ? [local] : []);
         setRec(merged ?? normalizeHistoryRecord(r));
       })
@@ -236,7 +235,7 @@ function HistoryDetail() {
 
         <InterpretationView text={rec.interpretation} sections={sections} animate={false} />
 
-        {followUpHints.greeting || followUpHints.suggestions.length > 0 ? (
+        {!PORTABLE && (followUpHints.greeting || followUpHints.suggestions.length > 0) ? (
           <div className="mt-4 rounded-lg border border-border/80 bg-secondary/30 px-4 py-3">
             {followUpHints.greeting ? (
               <p className="text-[12px] leading-relaxed text-foreground/85">{followUpHints.greeting}</p>
@@ -258,11 +257,11 @@ function HistoryDetail() {
           </div>
         ) : null}
 
-        <FollowUpPersonaSwitch
+        {!PORTABLE && <FollowUpPersonaSwitch
           className="mt-4"
           value={followUpPersona}
           onChange={handleFollowUpPersonaChange}
-        />
+        />}
 
         <div className="mt-5 flex flex-wrap gap-2">
           <DivineEntryLink
@@ -277,7 +276,7 @@ function HistoryDetail() {
           >
             再起一卦
           </DivineEntryLink>
-          <button
+          {!PORTABLE && <button
             type="button"
             onClick={() => openFollowUp()}
             title={`以「${followUpPersonaShortLabel(followUpPersona)}」语气追问，可在上方切换`}
@@ -288,7 +287,7 @@ function HistoryDetail() {
             <span className="ml-1 text-[10px] text-[var(--gold)]">
               · {followUpPersonaShortLabel(followUpPersona)}
             </span>
-          </button>
+          </button>}
           <ShareCardTriggerButton onClick={() => setShareOpen(true)} />
           <button
             type="button"

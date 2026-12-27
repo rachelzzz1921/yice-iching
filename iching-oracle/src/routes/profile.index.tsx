@@ -1,3 +1,4 @@
+import { PORTABLE } from "@/lib/build-mode";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   ChevronRight,
@@ -79,7 +80,7 @@ function ProfilePage() {
       setDefaultMethod(p.defaultMethod);
       setRitualGuide(p.ritualGuide);
       setNameDraft(p.displayName || auth.user!.nickname);
-      setGuestRemaining(offlineGuestRemaining());
+      if (!PORTABLE) setGuestRemaining(offlineGuestRemaining());
       return;
     }
     const applyLocal = () => {
@@ -159,10 +160,7 @@ function ProfilePage() {
 
   const patchPrefs = async (patch: { defaultMethod?: CastMethod; ritualGuide?: boolean }) => {
     if (isOfflineGuestToken()) {
-      saveProfile({
-        defaultMethod: patch.defaultMethod,
-        ritualGuide: patch.ritualGuide,
-      });
+      saveProfile(patch);
       if (patch.defaultMethod) setDefaultMethod(patch.defaultMethod);
       if (patch.ritualGuide !== undefined) setRitualGuide(patch.ritualGuide);
       return;
@@ -177,18 +175,12 @@ function ProfilePage() {
           }),
         auth.refresh,
       );
-      saveProfile({
-        defaultMethod: patch.defaultMethod,
-        ritualGuide: patch.ritualGuide,
-      });
+      saveProfile(patch);
       if (patch.defaultMethod) setDefaultMethod(patch.defaultMethod);
       if (patch.ritualGuide !== undefined) setRitualGuide(patch.ritualGuide);
     } catch (e) {
       if (isRecoverableApiFailure(e)) {
-        saveProfile({
-          defaultMethod: patch.defaultMethod,
-          ritualGuide: patch.ritualGuide,
-        });
+        saveProfile(patch);
         if (patch.defaultMethod) setDefaultMethod(patch.defaultMethod);
         if (patch.ritualGuide !== undefined) setRitualGuide(patch.ritualGuide);
         setNotice("偏好已保存在本机，联网后将同步");
@@ -198,8 +190,8 @@ function ProfilePage() {
     }
   };
 
-  const initial = (profile.nickname || profile.email).slice(0, 1) || "易";
-  const displayName = profile.nickname || profile.email.split("@")[0];
+  const displayName = (offlineGuest && loadProfile().displayName) || profile.nickname || profile.email.split("@")[0];
+  const initial = displayName.slice(0, 1) || "易";
 
   return (
     <PageShell>
@@ -273,9 +265,9 @@ function ProfilePage() {
                 >
                   {guest ? (offlineGuest ? "离线游客" : "游客") : "正式会员"}
                 </span>
-                <span className="text-[11px] text-muted-foreground">加入于 {formatJoined(joinedAt)}</span>
+                <span className="text-[11px] text-muted-foreground">{PORTABLE ? "卦档仅存本机" : "加入于 " + formatJoined(joinedAt)}</span>
               </div>
-              {guest && guestRemaining !== null && (
+              {!PORTABLE && guest && guestRemaining !== null && (
                 <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
                   剩余 <span className="font-medium text-foreground">{guestRemaining}</span> 次解读额度
                   {offlineGuest ? ` · 本机免费 ${OFFLINE_GUEST_FREE_LIMIT} 次` : ""}
@@ -290,7 +282,7 @@ function ProfilePage() {
             </div>
           </div>
 
-          {guest && (
+          {!PORTABLE && guest && (
             <div className="relative mt-4">
               {offlineGuest && (
                 <p className="mb-3 text-[11px] leading-relaxed text-muted-foreground/90">
@@ -346,7 +338,7 @@ function ProfilePage() {
               ))}
             </SettingPicker>
 
-            <SettingPicker
+            {!PORTABLE && <SettingPicker
               label="解读风格"
               value={followUpPersonaShortLabel(followUpPersona)}
               open={pickingPersona}
@@ -376,7 +368,7 @@ function ProfilePage() {
                   </button>
                 );
               })}
-            </SettingPicker>
+            </SettingPicker>}
 
             <ToggleRow label="仪式引导" on={ritualGuide} onToggle={() => patchPrefs({ ritualGuide: !ritualGuide })} />
             <ToggleRow
@@ -391,7 +383,7 @@ function ProfilePage() {
             />
             <ToggleRow label="历史公开" on={false} onToggle={() => {}} hint="仅本人可见" disabled />
 
-            <Link
+            {!PORTABLE && <><Link
               to="/install"
               className="flex items-center justify-between gap-2 px-4 py-3.5 text-sm transition hover:bg-[var(--bagua-active-bg)]/50"
             >
@@ -421,7 +413,7 @@ function ProfilePage() {
                 </span>
               </span>
               <ChevronRight size={16} className="shrink-0 text-muted-foreground" />
-            </Link>
+            </Link></>}
           </div>
         </section>
 

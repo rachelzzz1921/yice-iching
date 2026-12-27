@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { PORTABLE } from "@/lib/build-mode";
+import { useEffect, useState } from "react";
 import { DivineEntryLink } from "@/components/home/DivineEntryLink";
 import { CATEGORIES, QUESTIONS, type CategoryId } from "@/lib/iching";
 
@@ -13,26 +14,16 @@ const POOL: PoolItem[] = (Object.entries(QUESTIONS) as [CategoryId, string[]][])
     })),
 );
 
-function shuffle<T>(arr: T[]): T[] {
-  const a = [...arr];
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-}
-
 function pickRandomNext(length: number, current: number): number {
   if (length <= 1) return 0;
-  let next = current;
-  while (next === current) next = Math.floor(Math.random() * length);
-  return next;
+  return (current + 1 + Math.floor(Math.random() * (length - 1))) % length;
 }
 
 /** 此刻有人想问 — 全库问题乱序轮播 */
 export function LiveQuestionsTicker() {
-  const pool = useMemo(() => shuffle(POOL), []);
-  const [idx, setIdx] = useState(0);
+  // The server and the first client render must agree on the question and its link.
+  const pool = POOL;
+  const [idx, setIdx] = useState(() => PORTABLE ? Math.floor(Math.random() * pool.length) : 0);
   const [phase, setPhase] = useState<"in" | "out">("in");
 
   useEffect(() => {

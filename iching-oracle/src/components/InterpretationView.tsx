@@ -19,8 +19,6 @@ function sectionPlain(section: InterpretSection): string {
 
 /** 结果页 AI 解读区：一句话定性 → 分维 → 断语 → 时间 / 行动 */
 export function InterpretationView({ text, sections, animate = true }: Props) {
-  const organized = useMemo(() => organizeInterpretSections(sections), [sections]);
-
   if (sections.length === 0) {
     return (
       <div className="whitespace-pre-wrap rounded-lg border border-border bg-secondary/40 p-4 text-[13px] leading-relaxed text-foreground/85">
@@ -29,6 +27,11 @@ export function InterpretationView({ text, sections, animate = true }: Props) {
     );
   }
 
+  return <StructuredReading sections={sections} animate={animate} />;
+}
+
+function StructuredReading({ sections, animate }: Pick<Props, "sections" | "animate">) {
+  const organized = useMemo(() => organizeInterpretSections(sections), [sections]);
   const headline = organized?.headline ?? organized?.overview ?? null;
   const dimensions = organized?.dimensions ?? [];
   const verdict = organized?.verdict ?? sections[sections.length - 1];

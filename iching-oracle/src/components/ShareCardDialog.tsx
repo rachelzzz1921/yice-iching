@@ -3,6 +3,7 @@ import { Check, Copy, Download, Share2 } from "lucide-react";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -87,9 +88,9 @@ export function ShareCardDialog({ open, onOpenChange, data }: Props) {
       <DialogContent className="flex max-h-[min(90vh,720px)] flex-col gap-0 overflow-hidden rounded-xl p-0 sm:max-w-md">
         <DialogHeader className="border-b border-border px-4 py-3 text-left">
           <DialogTitle className="text-sm font-medium">卦象分享卡片</DialogTitle>
-          <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
+          <DialogDescription className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
             生成一张可保存或分享的卦象图，含本卦、所问与断语摘要。
-          </p>
+          </DialogDescription>
         </DialogHeader>
 
         <div className="flex-1 overflow-y-auto overscroll-contain bg-secondary/30 px-4 py-5">

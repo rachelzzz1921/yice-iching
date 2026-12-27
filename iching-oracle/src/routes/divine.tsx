@@ -1,6 +1,7 @@
+import { PORTABLE } from "@/lib/build-mode";
 import { createFileRoute, Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft,
   Check, Coins, Sprout, Flower2, Keyboard, RotateCw, MessageSquare,
@@ -26,8 +27,7 @@ import {
   CATEGORIES, QUESTIONS, hexFromYao, tossCoins, yarrowYao, meihuaToYao,
   meihuaFromDate, meihuaTrigramIndex, meihuaChangingLine,
   saveHistoryRecord,
-  loadHistory,
-  rekeyHistoryRecord,
+  usingTemporaryHistory,
   resolveQuestionFromSearch,
   type CategoryId,
   type CoinYao,
@@ -102,7 +102,7 @@ export const Route = createFileRoute("/divine")({
 
 type Method = CastMethod;
 const METHODS: { id: Method; label: string; desc: string; icon: React.ReactNode; seal: string; mantra: string; epithet: string }[] = [
-  { id: "coin",    label: "铜钱摇卦", desc: "三枚铜钱各抛三次，最经典", icon: <Coins size={20} />,    ...CAST_METHOD_META.coin },
+  { id: "coin",    label: "铜钱摇卦", desc: "三枚铜钱，六掷成卦", icon: <Coins size={20} />,    ...CAST_METHOD_META.coin },
   { id: "yarrow",  label: "蓍草数",   desc: "概率正统，仪式郑重",       icon: <Sprout size={20} />,   ...CAST_METHOD_META.yarrow },
   { id: "meihua",  label: "梅花易数", desc: "取三个数字即可成卦",       icon: <Flower2 size={20} />,  ...CAST_METHOD_META.meihua },
   { id: "direct",  label: "直接输入", desc: "已知 6 爻阴阳，直接填写", icon: <Keyboard size={20} />, ...CAST_METHOD_META.direct },
@@ -113,11 +113,7 @@ const SANCAI = ["天", "人", "地"];
 const YARROW_STAGES = ["分二", "挂一", "揲四", "归奇"];
 
 function DivinePage() {
-  const search = Route.useSearch();
-  const navigate = useNavigate();
-  const router = useRouter();
   const auth = useAuth();
-  const profile = loadProfile();
 
   const divineReturnHref =
     typeof window !== "undefined"
@@ -146,96 +142,65 @@ function DivinePage() {
       </PageShell>
     );
   }
+  return <DivineSession key={auth.user?.id} />;
+}
+
+// Mount the ritual only after identity is known. A returning guest can pass
+// from the loading screen into the same route without changing hook order.
+function DivineSession() {
+  const search = Route.useSearch();
+  const navigate = useNavigate();
+  const router = useRouter();
+  const profile = loadProfile();
   const initialResolved = resolveQuestionFromSearch(search.category, search.q);
   const shouldSkipQuestionStep =
     initialResolved.qPreset && search.step !== 1 && search.step !== 3;
 
   const [method, setMethod] = useState<Method>(search.method ?? profile.defaultMethod);
 
-  const initialDraft = (() => {
+  const [initialDraft] = useState(() => {
+    if (search.step !== 3) return null;
     const d = loadDivineDraft();
     if (!d) return null;
     const q = initialResolved.custom.trim() || initialResolved.question;
     const m = search.method ?? profile.defaultMethod;
     return draftMatchesSession(d, initialResolved.category, q, m) ? d : null;
-  })();
-
-  const [yaoList, setYaoList] = useState<CoinYao[]>(() => initialDraft?.yaoList ?? []);
-
-  const [step, setStepRaw] = useState<1 | 2 | 3>(() => {
-    const requested = search.step;
-    if (requested === 3) {
-      return initialDraft?.yaoList.length === 6 ? 3 : 2;
-    }
-    if (requested != null) return requested;
-    if (shouldSkipQuestionStep) return 2;
-    return 1;
   });
+
+  const [yaoList, setLines] = useState<CoinYao[]>(() => initialDraft?.yaoList ?? []);
+
+  const [castId, setCastId] = useState(() => initialDraft?.castId ?? generateRandomId());
+  const setYaoList = (next: CoinYao[]) => {
+    // Each completed casting has its own identity, even for identical questions.
+    if (next.length === 6) setCastId(generateRandomId());
+    if (next.length === 0) clearDivineDraft();
+    setLines(next);
+  };
+  const requested = search.step ?? (shouldSkipQuestionStep ? 2 : 1);
+  const step = requested === 3 && yaoList.length !== 6 ? 2 : requested;
   const [category, setCategory] = useState<CategoryId>(initialResolved.category);
   const [question, setQuestion] = useState<string>(initialResolved.question);
   const [custom, setCustom] = useState(initialResolved.custom);
-  const [entered, setEntered] = useState(search.skipEntry || !profile.ritualGuide);
+  const [entered, setEntered] = useState(!!search.skipEntry || !profile.ritualGuide);
 
   const effectiveQuestion = custom.trim() || question;
 
-  const buildSearch = (s: 1 | 2 | 3, overrides?: Partial<DivineSearch>): DivineSearch => ({
-    category,
-    q: effectiveQuestion,
-    method,
-    skipEntry: search.skipEntry || undefined,
-    step: s === 1 ? undefined : s,
-    ...overrides,
-  });
-
-  const persistCastDraft = () => {
-    if (yaoList.length !== 6) return;
-    saveDivineDraft({
-      yaoList,
-      method,
-      category,
-      question: effectiveQuestion,
-      updatedAt: Date.now(),
-    });
-  };
-
   const setStep = (s: 1 | 2 | 3) => {
-    const next: 1 | 2 | 3 = s === 3 && yaoList.length !== 6 ? 2 : s;
-    if (next === 3) persistCastDraft();
+    const next = s === 3 && yaoList.length !== 6 ? 2 : s;
+    if (next === 1) setEntered(true);
+    if (next === 3) {
+      saveDivineDraft({ castId, yaoList, method, category, question: effectiveQuestion, updatedAt: Date.now() });
+    }
     playRitualSound("ui-step");
-    setStepRaw(next);
     void navigate({
       to: "/divine",
-      search: buildSearch(next),
+      search: {
+        category, q: effectiveQuestion, method, step: next,
+        skipEntry: search.skipEntry, return: search.return,
+      },
       replace: true,
     });
   };
-
-  const stepForBar: 1 | 2 | 3 = step === 3 && yaoList.length !== 6 ? 2 : step;
-
-  useEffect(() => {
-    if (search.step == null) return;
-    if (search.step === 3 && yaoList.length !== 6) {
-      const draft = loadDivineDraft();
-      if (
-        draft &&
-        draftMatchesSession(draft, category, effectiveQuestion, method)
-      ) {
-        setYaoList(draft.yaoList);
-        setStepRaw(3);
-        return;
-      }
-      if (step !== 2) {
-        setStepRaw(2);
-        void navigate({
-          to: "/divine",
-          search: buildSearch(2),
-          replace: true,
-        });
-      }
-      return;
-    }
-    if (search.step !== step) setStepRaw(search.step);
-  }, [search.step, yaoList.length, category, effectiveQuestion, method, step, navigate]);
 
   useEffect(() => {
     const resolved = resolveQuestionFromSearch(search.category, search.q);
@@ -249,8 +214,6 @@ function DivinePage() {
   }, [search.method]);
 
   const reset = () => {
-    clearDivineDraft();
-    setStepRaw(1);
     setYaoList([]);
     setCategory("career");
     setQuestion(QUESTIONS.career[0]);
@@ -258,7 +221,7 @@ function DivinePage() {
     setEntered(!profile.ritualGuide);
     void navigate({
       to: "/divine",
-      search: { skipEntry: search.skipEntry || undefined },
+      search: { return: search.return },
       replace: true,
     });
   };
@@ -289,7 +252,7 @@ function DivinePage() {
               返回
             </a>
           )}
-          <StepBar step={stepForBar} onGo={(s) => { if (s < step) setStep(s); }} />
+          <StepBar step={step} onGo={(s) => { if (s < step) setStep(s); }} />
         </div>
         {step === 1 && !entered && (
           <div className="animate-fade-up">
@@ -301,14 +264,15 @@ function DivinePage() {
             <QuestionStep
               category={category}
               setCategory={(c) => {
+                if (c !== category || custom || question !== QUESTIONS[c][0]) setYaoList([]);
                 setCategory(c);
                 setQuestion(QUESTIONS[c][0]);
                 setCustom("");
               }}
               question={question}
-              setQuestion={setQuestion}
+              setQuestion={(q) => { if (q !== effectiveQuestion) setYaoList([]); setQuestion(q); }}
               custom={custom}
-              setCustom={setCustom}
+              setCustom={(q) => { if (q !== custom) setYaoList([]); setCustom(q); }}
               onNext={() => setStep(2)}
             />
           </div>
@@ -317,26 +281,11 @@ function DivinePage() {
           <div key="method" className="animate-fade-up">
             <MethodStep
               method={method}
-              setMethod={(m) => {
-                setMethod(m);
-                setYaoList([]);
-                clearDivineDraft();
-              }}
+              setMethod={setMethod}
               yaoList={yaoList}
               setYaoList={setYaoList}
               question={custom.trim() || question}
-              onConfirm={() => {
-                if (yaoList.length === 6) {
-                  saveDivineDraft({
-                    yaoList,
-                    method,
-                    category,
-                    question: effectiveQuestion,
-                    updatedAt: Date.now(),
-                  });
-                }
-                setStep(3);
-              }}
+              onConfirm={() => setStep(3)}
             />
           </div>
         )}
@@ -344,6 +293,7 @@ function DivinePage() {
           <div key="result" className="animate-fade-up">
             {yaoList.length === 6 ? (
               <ResultStep
+                castId={castId}
                 yaoList={yaoList}
                 category={category}
                 question={custom.trim() || question}
@@ -430,7 +380,7 @@ function MethodStep({ method, setMethod, yaoList, setYaoList, question, onConfir
   method: Method;
   setMethod: (m: Method) => void;
   yaoList: CoinYao[];
-  setYaoList: React.Dispatch<React.SetStateAction<CoinYao[]>>;
+  setYaoList: (next: CoinYao[]) => void;
   question: string;
   onConfirm: () => void;
 }) {
@@ -476,7 +426,7 @@ function MethodStep({ method, setMethod, yaoList, setYaoList, question, onConfir
         {METHODS.map((m, idx) => {
           const selected = method === m.id;
           return (
-            <button key={m.id} onClick={() => pickMethod(m.id)}
+            <button key={m.id} aria-pressed={selected} onClick={() => pickMethod(m.id)}
               className={`group relative overflow-hidden rounded-lg border p-4 text-left transition-[transform,opacity,box-shadow,border-color,background-color] duration-300 hover:-translate-y-0.5 hover:shadow-md animate-stagger ${
                 selected
                   ? "border-[1.5px] border-[var(--gold)] bg-[var(--bagua-active-bg)] shadow-[0_4px_18px_-6px_color-mix(in_oklab,var(--gold)_35%,transparent)]"
@@ -578,7 +528,7 @@ function TrigramGlyph({ bits }: { bits?: readonly [number, number, number] }) {
   }
   return (
     <div className="flex flex-col-reverse items-center gap-[3px]" aria-hidden>
-      {[...bits].reverse().map((bit, k) => (
+      {bits.map((bit, k) => (
         <YaoLineBar
           key={k}
           yang={bit as 0 | 1}
@@ -643,7 +593,7 @@ function YaoPreview({ yaoList }: { yaoList: CoinYao[] }) {
 
 function CoinRitual({ yaoList, setYaoList, onComplete }: {
   yaoList: CoinYao[];
-  setYaoList: React.Dispatch<React.SetStateAction<CoinYao[]>>;
+  setYaoList: (next: CoinYao[]) => void;
   onComplete?: () => void;
 }) {
   const last = yaoList[yaoList.length - 1];
@@ -668,7 +618,7 @@ function CoinRitual({ yaoList, setYaoList, onComplete }: {
     }, { withSeal: yaoList.length === 5 });
   };
 
-  const prevFlip = useRef(0);
+  const prevFlip = useRef(flipKey);
   useEffect(() => {
     if (flipKey > prevFlip.current && last) {
       playRitualSound("coin-land");
@@ -746,7 +696,7 @@ function CoinRitual({ yaoList, setYaoList, onComplete }: {
 
 function YarrowRitual({ yaoList, setYaoList, onComplete }: {
   yaoList: CoinYao[];
-  setYaoList: React.Dispatch<React.SetStateAction<CoinYao[]>>;
+  setYaoList: (next: CoinYao[]) => void;
   onComplete?: () => void;
 }) {
   const done = yaoList.length === 6;
@@ -770,7 +720,7 @@ function YarrowRitual({ yaoList, setYaoList, onComplete }: {
     }, { withSeal: yaoList.length === 5 });
   };
 
-  const prevYarrowLen = useRef(0);
+  const prevYarrowLen = useRef(yaoList.length);
   useEffect(() => {
     if (yaoList.length > prevYarrowLen.current && yaoList.length <= 6) {
       playRitualSound("yao-line");
@@ -840,7 +790,7 @@ function YarrowRitual({ yaoList, setYaoList, onComplete }: {
 
 function MeihuaForm({ yaoList, setYaoList, onComplete }: {
   yaoList: CoinYao[];
-  setYaoList: React.Dispatch<React.SetStateAction<CoinYao[]>>;
+  setYaoList: (next: CoinYao[]) => void;
   onComplete?: () => void;
 }) {
   const [a, setA] = useState("");
@@ -852,7 +802,12 @@ function MeihuaForm({ yaoList, setYaoList, onComplete }: {
 
   useEffect(() => () => { cleanupRef.current?.(); }, []);
 
+  const editNumbers = () => {
+    if (yaoList.length) setYaoList([]);
+    setTimeHint(null);
+  };
   const useTime = () => {
+    editNumbers();
     playRitualSound("ui-select");
     const { a: na, b: nb, c: nc, summary } = meihuaFromDate(new Date());
     setA(String(na));
@@ -861,6 +816,7 @@ function MeihuaForm({ yaoList, setYaoList, onComplete }: {
     setTimeHint(summary);
   };
   const useRandom = () => {
+    editNumbers();
     playRitualSound("ui-tap");
     setA(String(Math.floor(Math.random() * 99) + 1));
     setB(String(Math.floor(Math.random() * 99) + 1));
@@ -868,8 +824,8 @@ function MeihuaForm({ yaoList, setYaoList, onComplete }: {
     setTimeHint(null);
   };
   const submit = () => {
-    const na = parseInt(a, 10), nb = parseInt(b, 10), nc = parseInt(c, 10);
-    if (!na || !nb || !nc || phase !== "idle") return;
+    if (!meihuaReady || phase !== "idle") return;
+    if (yaoList.length) setYaoList([]);
     unlockRitualAudio();
     cleanupRef.current?.();
     cleanupRef.current = runCastSequence(setPhase, () => {
@@ -877,18 +833,21 @@ function MeihuaForm({ yaoList, setYaoList, onComplete }: {
       onComplete?.();
     }, { withSeal: true });
   };
-  const na = parseInt(a, 10), nb = parseInt(b, 10), nc = parseInt(c, 10);
+  const [na, nb, nc] = [a, b, c].map(value => {
+    const n = Number(value);
+    return /^\d+$/.test(value) && Number.isSafeInteger(n) && n > 0 ? n : 0;
+  });
   const lowerIdx = na ? meihuaTrigramIndex(na) : null;
   const upperIdx = nb ? meihuaTrigramIndex(nb) : null;
   const dongIdx = nc ? meihuaChangingLine(nc) : null;
   const lowerTri = lowerIdx != null ? TRIGRAMS[lowerIdx] : null;
   const upperTri = upperIdx != null ? TRIGRAMS[upperIdx] : null;
-  const filled = [na, nb, nc].filter(n => n && !Number.isNaN(n)).length;
-  const meihuaReady = Boolean(na && nb && nc && !Number.isNaN(na) && !Number.isNaN(nb) && !Number.isNaN(nc));
+  const filled = [na, nb, nc].filter(Boolean).length;
+  const meihuaReady = filled === 3;
   const previewYao = meihuaReady ? meihuaToYao(na, nb, nc) : null;
   const activeStep = yaoList.length === 6 ? 3 : meihuaReady ? 2 : filled > 0 ? 1 : 0;
 
-  const prevMeihuaLen = useRef(0);
+  const prevMeihuaLen = useRef(yaoList.length);
   useEffect(() => {
     if (yaoList.length === 6 && prevMeihuaLen.current < 6) {
       playRitualSound("meihua-chime");
@@ -922,7 +881,10 @@ function MeihuaForm({ yaoList, setYaoList, onComplete }: {
               inputMode="numeric"
               autoComplete="off"
               value={f.v}
-              onChange={e => { f.set(e.target.value); setTimeHint(null); }}
+              min={1}
+              step={1}
+              disabled={phase !== "idle"}
+              onChange={e => { editNumbers(); f.set(e.target.value); }}
               placeholder="—"
               className="input-field py-1.5 text-center font-serif text-base font-medium"
             />
@@ -951,17 +913,20 @@ function MeihuaForm({ yaoList, setYaoList, onComplete }: {
       </div>
 
       <div className="relative mt-4 flex flex-wrap items-center gap-2 text-xs">
-        <button type="button" onClick={useTime} className="rounded-lg border border-[var(--ritual-meihua-accent)]/30 bg-white/60 px-3 py-1.5 text-[#7a2f5b] hover:bg-[#F7E8F0]">
+        <button type="button" onClick={useTime} disabled={phase !== "idle"} className="rounded-lg border border-[var(--ritual-meihua-accent)]/30 bg-white/60 px-3 py-1.5 text-[#7a2f5b] hover:bg-[#F7E8F0]">
           以当下时辰
         </button>
-        <button type="button" onClick={useRandom} className="rounded-lg border border-[var(--ritual-meihua-accent)]/30 bg-white/60 px-3 py-1.5 text-[#7a2f5b] hover:bg-[#F7E8F0]">
+        <button type="button" onClick={useRandom} disabled={phase !== "idle"} className="rounded-lg border border-[var(--ritual-meihua-accent)]/30 bg-white/60 px-3 py-1.5 text-[#7a2f5b] hover:bg-[#F7E8F0]">
           随机起念
         </button>
-        <button onClick={submit} disabled={!na || !nb || !nc || phase !== "idle"}
+        <button onClick={submit} disabled={!meihuaReady || phase !== "idle"}
           className="ml-auto rounded-md bg-[#7a2f5b] px-5 py-1.5 font-medium tracking-[0.28em] text-[#F7E8F0] shadow-[inset_0_1px_0_rgba(255,255,255,0.15)] transition hover:bg-[#923971] disabled:opacity-40">
           观象成卦
         </button>
       </div>
+      {[a, b, c].some((v, i) => v !== "" && ![na, nb, nc][i]) && (
+        <p role="alert" className="mt-2 text-xs text-destructive">请填三个正整数。</p>
+      )}
       {timeHint && (
         <p className="relative mt-3 rounded-lg border border-[var(--ritual-meihua-accent)]/25 bg-white/50 px-3 py-2 text-[11px] leading-relaxed text-[#7a2f5b]">
           <span className="font-medium">时辰取数 · </span>{timeHint}
@@ -980,17 +945,19 @@ function MeihuaForm({ yaoList, setYaoList, onComplete }: {
 
 function DirectForm({ yaoList, setYaoList, onComplete }: {
   yaoList: CoinYao[];
-  setYaoList: React.Dispatch<React.SetStateAction<CoinYao[]>>;
+  setYaoList: (next: CoinYao[]) => void;
   onComplete?: () => void;
 }) {
-  const [vals, setVals] = useState<string[]>(["", "", "", "", "", ""]);
+  const [vals, setVals] = useState<string[]>(() => yaoList.length === 6 ? yaoList.map(y => String(y.sum)) : Array(6).fill(""));
   const [phase, setPhase] = useState<CastPhase>("idle");
   const cleanupRef = useRef<(() => void) | null>(null);
 
   useEffect(() => () => { cleanupRef.current?.(); }, []);
 
   const setField = (i: number, raw: string) => {
+    if (phase !== "idle" || raw === vals[i]) return;
     if (raw === "" || /^[6789]$/.test(raw)) {
+      if (yaoList.length) setYaoList([]);
       if (/^[6789]$/.test(raw)) playRitualSound("ink-stroke");
       setVals(prev => prev.map((p, idx) => (idx === i ? raw : p)));
     }
@@ -1005,6 +972,7 @@ function DirectForm({ yaoList, setYaoList, onComplete }: {
 
   const submit = () => {
     if (parsed.some(v => v === null) || phase !== "idle") return;
+    if (yaoList.length) setYaoList([]);
     unlockRitualAudio();
     const arr = (parsed as (6 | 7 | 8 | 9)[]).map(v => {
       const yang = (v % 2 === 1 ? 1 : 0) as 0 | 1;
@@ -1076,6 +1044,7 @@ function DirectForm({ yaoList, setYaoList, onComplete }: {
               inputMode="numeric"
               maxLength={1}
               value={v}
+              disabled={phase !== "idle"}
               onChange={e => setField(i, e.target.value)}
               placeholder="—"
               aria-label={`${YAO_POS[i]}爻，填 6、7、8 或 9`}
@@ -1086,6 +1055,8 @@ function DirectForm({ yaoList, setYaoList, onComplete }: {
                 <button
                   key={n}
                   type="button"
+                  disabled={phase !== "idle"}
+                  aria-pressed={v === String(n)}
                   onClick={() => setField(i, String(n))}
                   className={`h-7 w-7 rounded-sm border text-xs font-mono transition ${
                     v === String(n)
@@ -1137,7 +1108,7 @@ function QuestionStep(props: {
         {CATEGORIES.map((c, idx) => {
           const active = c.id === category;
           return (
-            <button key={c.id} onClick={() => { playRitualSound("ui-select"); setCategory(c.id); }}
+            <button key={c.id} aria-pressed={active} onClick={() => { playRitualSound("ui-select"); setCategory(c.id); }}
               className={`relative rounded-md border p-2.5 text-xs transition-[transform,border-color,background-color] duration-200 hover:-translate-y-0.5 animate-stagger ${
                 active ? "border-[var(--gold)] bg-[var(--bagua-active-bg)] font-medium text-foreground shadow-[0_3px_10px_-4px_color-mix(in_oklab,var(--gold)_40%,transparent)]"
                        : "border-border bg-secondary/40 text-muted-foreground hover:bg-secondary"
@@ -1155,7 +1126,7 @@ function QuestionStep(props: {
         {QUESTIONS[category].map((q, idx) => {
           const selected = q === question && !custom;
           return (
-            <button key={q} onClick={() => { playRitualSound("ui-tap"); setQuestion(q); setCustom(""); }}
+            <button key={q} aria-pressed={selected} onClick={() => { playRitualSound("ui-tap"); setQuestion(q); setCustom(""); }}
               className={`group rounded-md border px-3.5 py-2.5 text-left text-sm transition-[transform,border-color,background-color] duration-200 hover:translate-x-0.5 animate-stagger ${
                 selected ? "border-[var(--gold)] bg-[var(--bagua-active-bg)] text-foreground"
                          : "border-border bg-secondary/40 text-muted-foreground hover:bg-secondary"
@@ -1169,6 +1140,7 @@ function QuestionStep(props: {
       </div>
       <input type="text" value={custom} onChange={e => setCustom(e.target.value)}
         id="custom-question"
+        maxLength={500}
         name="customQuestion"
         autoComplete="off"
         placeholder="或者用自己的话描述…"
@@ -1185,7 +1157,8 @@ function QuestionStep(props: {
 }
 
 // ─── Step 3: AI result + save + follow-up ───────────────────────────────────
-function ResultStep({ yaoList, category, question, castMethod, onAgain, onBackToCast }: {
+function ResultStep({ castId, yaoList, category, question, castMethod, onAgain, onBackToCast }: {
+  castId: string;
   yaoList: CoinYao[];
   category: CategoryId;
   question: string;
@@ -1223,6 +1196,7 @@ function ResultStep({ yaoList, category, question, castMethod, onAgain, onBackTo
   const hexInvalid = ben.name === "?" || ben.char === "?";
 
   const { data, cloudFallback, error, isPending } = useReactQueryInterpret({
+    castId,
     category,
     question,
     benName: ben.name,
@@ -1241,21 +1215,6 @@ function ResultStep({ yaoList, category, question, castMethod, onAgain, onBackTo
     return { ...data.followUp, greeting: hints.greeting ?? data.followUp.greeting };
   }, [data?.followUp, question, category, followUpPersona]);
 
-  if (hexInvalid) {
-    return (
-      <div className="text-center">
-        <GuideStage
-          title="卦象未成"
-          hint="六爻数据异常，请返回重新起卦。"
-          className="rounded-lg border border-destructive/25 bg-destructive/5 py-10"
-        />
-        <button type="button" onClick={onBackToCast} className="btn-gold mt-3 inline-block text-xs">
-          返回起卦
-        </button>
-      </div>
-    );
-  }
-
   useEffect(() => {
     playRitualSound("wheel-turn");
     if (bian) {
@@ -1266,19 +1225,9 @@ function ResultStep({ yaoList, category, question, castMethod, onAgain, onBackTo
 
   useEffect(() => {
     if (!data || savedId) return;
-    const serverId = data.recordId ? String(data.recordId) : null;
-    const near = loadHistory().find(
-      (h) =>
-        h.question === question &&
-        h.category === category &&
-        Math.abs(h.createdAt - Date.now()) < 5 * 60 * 1000,
-    );
-    if (serverId && near && near.id !== serverId) {
-      rekeyHistoryRecord(near.id, serverId);
-    }
-    const id = serverId ?? near?.id ?? generateRandomId();
+    const id = "recordId" in data && data.recordId ? String(data.recordId) : castId;
     saveHistoryRecord({
-      id,
+      id, castId,
       createdAt: Date.now(),
       category,
       question,
@@ -1294,7 +1243,7 @@ function ResultStep({ yaoList, category, question, castMethod, onAgain, onBackTo
       followUp: data.followUp,
     });
     setSavedId(id);
-  }, [data, savedId, category, question, ben.name, ben.char, bian?.name, bian?.char, changingLine, yaoPayload, data]);
+  }, [data, savedId, category, question, ben.name, ben.char, bian?.name, bian?.char, changingLine, yaoPayload, castId]);
 
   const openFollowUp = (message?: string) => {
     setFollowUpSeed(message?.trim() || null);
@@ -1321,6 +1270,21 @@ function ResultStep({ yaoList, category, question, castMethod, onAgain, onBackTo
     else navigate({ to: "/history" });
   };
 
+  if (hexInvalid) {
+    return (
+      <div className="text-center">
+        <GuideStage
+          title="卦象未成"
+          hint="六爻数据异常，请返回重新起卦。"
+          className="rounded-lg border border-destructive/25 bg-destructive/5 py-10"
+        />
+        <button type="button" onClick={onBackToCast} className="btn-gold mt-3 inline-block text-xs">
+          返回起卦
+        </button>
+      </div>
+    );
+  }
+
   if (authLoading && !data && !error) {
     return (
       <GuideStage
@@ -1335,7 +1299,7 @@ function ResultStep({ yaoList, category, question, castMethod, onAgain, onBackTo
     <>
       {user && isOfflineGuest(user) && (
         <div className="mb-4 rounded-lg border border-border bg-secondary/40 px-4 py-2.5 text-center text-xs text-muted-foreground animate-fade-in">
-          已是游客身份 · 卦象保存在本设备，可在「历史」中查看
+          {usingTemporaryHistory() ? "当前无法保存到本机，卦档仅在本次打开期间可见" : "已是游客身份 · 卦象保存在本设备，可在「历史」中查看"}
         </div>
       )}
 
@@ -1399,7 +1363,7 @@ function ResultStep({ yaoList, category, question, castMethod, onAgain, onBackTo
               <HexagramFactsPanel facts={data.facts} category={category} />
             </div>
           ) : null}
-          <p className="mb-2 text-[10px] tracking-[0.16em] text-muted-foreground">AI 解读 · 贴题分析</p>
+          <p className="mb-2 text-[10px] tracking-[0.16em] text-muted-foreground">{PORTABLE ? "贴题分析" : "AI 解读 · 贴题分析"}</p>
           <InterpretationView text={data.text} sections={data.sections} />
           {data.aiFollowUpEnabled ? (
             <ZhipuTestPanel
@@ -1416,7 +1380,7 @@ function ResultStep({ yaoList, category, question, castMethod, onAgain, onBackTo
             />
           ) : null}
 
-          {followUpDisplay.greeting || followUpDisplay.suggestions.length > 0 ? (
+          {!PORTABLE && (followUpDisplay.greeting || followUpDisplay.suggestions.length > 0) ? (
             <div className="mt-4 rounded-lg border border-border/80 bg-secondary/30 px-4 py-3">
               {followUpDisplay.greeting ? (
                 <p className="text-[12px] leading-relaxed text-foreground/85">{followUpDisplay.greeting}</p>
@@ -1448,11 +1412,11 @@ function ResultStep({ yaoList, category, question, castMethod, onAgain, onBackTo
             />
           ) : null}
 
-          <HexagramTipCard
+          {!PORTABLE && <HexagramTipCard
             className="mt-4"
             hexagramName={ben.name}
             question={question}
-          />
+          />}
         </>
       )}
 
@@ -1472,7 +1436,7 @@ function ResultStep({ yaoList, category, question, castMethod, onAgain, onBackTo
           className="flex-1 min-w-[100px] rounded-lg border border-border bg-secondary/60 px-3 py-2.5 text-xs text-muted-foreground transition hover:bg-secondary disabled:opacity-50"
         >
           <MessageSquare size={13} className="mr-1 inline" />
-          深入追问
+          {PORTABLE ? "深入追问需联网版" : "深入追问"}
           {data?.aiFollowUpEnabled ? (
             <span className="ml-1 text-[10px] text-[var(--gold)]">
               · {followUpPersonaShortLabel(followUpPersona)}
@@ -1526,8 +1490,9 @@ function ResultStep({ yaoList, category, question, castMethod, onAgain, onBackTo
   );
 }
 
-// Tiny inline hook so we don't have to add yet another file
+// Backtracking to check the same cast should not request another paid interpretation.
 function useReactQueryInterpret(args: {
+  castId: string;
   category: CategoryId;
   question: string;
   benName: string;
@@ -1540,12 +1505,17 @@ function useReactQueryInterpret(args: {
   enabled?: boolean;
 }) {
   const { category, question, benName, bianName, benChar, bianChar, changingLine, castMethod, yao, enabled = true } = args;
-  const m = useMutation({
-    mutationFn: async () => {
+  const m = useQuery({
+    queryKey: ["interpretation", args.castId, category, question, castMethod, yao],
+    enabled,
+    staleTime: Infinity,
+    retry: false,
+    networkMode: "always",
+    queryFn: async () => {
       const token = getToken();
       const localPayload = { category, question, benName, bianName, changingLine, castMethod, yao };
       const runLocal = async (cloudDown = false) => {
-        const offlineOnly = !token || isOfflineGuestToken(token);
+        const offlineOnly = !PORTABLE && (!token || isOfflineGuestToken(token));
         if (offlineOnly) {
           assertOfflineGuestCanInterpret();
         }
@@ -1559,6 +1529,7 @@ function useReactQueryInterpret(args: {
       if (token && !isOfflineGuestToken(token)) {
         try {
           const cloud = await apiInterpretReading({
+            castId: args.castId,
             category,
             question,
             benName,
@@ -1578,10 +1549,6 @@ function useReactQueryInterpret(args: {
       return runLocal(false);
     },
   });
-  useEffect(() => {
-    if (!enabled) return;
-    if (!m.data && !m.isPending && !m.error) m.mutate();
-  }, [enabled]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const raw = m.data;
   const data = raw

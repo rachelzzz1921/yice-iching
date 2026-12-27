@@ -10,7 +10,7 @@ export async function syncLocalHistoryToServer(): Promise<void> {
   if (isOfflineGuestToken()) return;
   if (syncing) return;
 
-  const records = loadHistory();
+  const records = loadHistory().filter((entry) => !/^\d+$/.test(entry.id));
   if (!records.length) return;
 
   syncing = true;

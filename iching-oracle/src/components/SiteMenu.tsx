@@ -69,7 +69,7 @@ export function SiteMenu({ triggerLabel, children }: Props) {
     <>
       {trigger}
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="site-menu-sheet gap-0 p-0 sm:max-w-sm">
+        <DialogContent aria-describedby={undefined} className="site-menu-sheet gap-0 p-0 sm:max-w-sm">
           <DialogHeader className="border-b border-border px-4 py-2.5 text-left">
             <DialogTitle className="font-serif-cjk text-base font-medium">导航</DialogTitle>
           </DialogHeader>

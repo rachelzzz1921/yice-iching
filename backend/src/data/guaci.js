@@ -19,7 +19,7 @@ function getGuaci(guaId) {
 }
 
 function getGuaciByName(name) {
-  const id = NAME_TO_ID[name]
+  const id = NAME_TO_ID[name === '坎' ? '习坎' : name]
   return id ? getGuaci(id) : null
 }
 

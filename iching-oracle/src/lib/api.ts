@@ -1,3 +1,4 @@
+import { PORTABLE } from "@/lib/build-mode";
 import type { CategoryId, HistoryRecord } from "@/lib/iching";
 import { generateRandomId } from "@/lib/random-id";
 
@@ -15,6 +16,7 @@ export class ApiError extends Error {
 }
 
 function getToken(): string | null {
+  if (PORTABLE) return OFFLINE_GUEST_TOKEN_PREFIX + "local";
   if (typeof window === "undefined") return null;
   return window.localStorage.getItem("iching:token");
 }
@@ -38,6 +40,7 @@ async function request<T>(
   path: string,
   options: RequestInit & { auth?: boolean } = {},
 ): Promise<T> {
+  if (PORTABLE) throw new ApiError("此功能需要网页版。", 0);
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     ...(options.headers as Record<string, string>),
@@ -188,6 +191,7 @@ export async function apiMe() {
 }
 
 export type InterpretInput = {
+  castId?: string;
   category: CategoryId;
   question: string;
   benName: string;
@@ -199,50 +203,12 @@ export type InterpretInput = {
   yao?: { yang: 0 | 1; changing: boolean; label: string }[];
 };
 
-export type InterpretFollowUpPayload = {
-  greeting: string | null;
-  suggestions: string[];
-  profileKey?: string;
-  talkingPoints?: string[];
-};
+export type InterpretFollowUpPayload = import("@/lib/common-questions").InterpretFollowUpHints;
+export type InterpretFactsPayload = import("@/lib/interpret-facts").InterpretFacts;
 
-export type InterpretFactsPayload = {
-  benGua: {
-    id: number;
-    name: string;
-    char: string;
-    lower: string;
-    upper: string;
-    lowerWuxing: string;
-    upperWuxing: string;
-    guaci: string | null;
-    xiangci: string | null;
-  };
-  changingLine: {
-    position: number;
-    yinyang: "阳" | "阴" | null;
-    yaoci: string | null;
-    yaoxiang: string | null;
-  } | null;
-  bianGua: {
-    id: number;
-    name: string;
-    char: string;
-    lower: string;
-    upper: string;
-    guaci: string | null;
-  } | null;
-  meihua?: unknown;
-};
-
-export type InterpretResult = {
-  text: string;
-  sections: { title: string; body: string }[];
+export type InterpretResult = import("@/lib/interpret.local").InterpretResult & {
   recordId?: number;
   fromCache?: boolean;
-  followUp?: InterpretFollowUpPayload | null;
-  facts?: InterpretFactsPayload | null;
-  aiFollowUpEnabled?: boolean;
 };
 
 export async function apiInterpretReading(input: InterpretInput): Promise<InterpretResult> {

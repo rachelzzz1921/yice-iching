@@ -10,7 +10,7 @@ const {
 } = require('../lib/cache')
 const { interpretLimiter, followUpLimiter } = require('../middleware/rateLimit')
 const { createTimeoutMiddleware } = require('../middleware/requestContext')
-const { calculate, coinToYao, meihuaCalculate, BAGUA } = require('../engine/calculator')
+const { calculate, coinToYao, meihuaCalculate, calculateFromYao } = require('../engine/calculator')
 const { getGuaci } = require('../data/guaci')
 const { interpretReading, followUpChat } = require('../services/aiService')
 const { normalizeFollowUpPersona } = require('../data/follow-up-persona')
@@ -43,15 +43,8 @@ function createDivinationRouter({ db, redis, authMiddleware }) {
         const yaos = coins.map(([c1, c2, c3]) => coinToYao(c1, c2, c3))
         if (yaos.some((y) => !y)) return res.status(400).json({ error: '铜钱数据格式错误' })
 
-        const lowerYao = yaos.slice(0, 3).map((y) => y.yao)
-        const upperYao = yaos.slice(3, 6).map((y) => y.yao)
-        const changingLines = yaos.map((y, i) => (y.changing ? i + 1 : null)).filter(Boolean)
-
-        const lowerNum = parseInt(Object.keys(BAGUA).find((k) => BAGUA[k].yao.join('') === lowerYao.join('')))
-        const upperNum = parseInt(Object.keys(BAGUA).find((k) => BAGUA[k].yao.join('') === upperYao.join('')))
-
-        const line = changingLines[0] || 1
-        result = calculate(lowerNum, upperNum, line)
+        const changingLines = yaos.flatMap((y, i) => y.changing ? [i + 1] : [])
+        result = calculateFromYao(yaos.map((y) => y.yao), changingLines)
         result.allChangingLines = changingLines
         result.coinYaos = yaos
       } else if (method === 'meihua') {
@@ -80,6 +73,7 @@ function createDivinationRouter({ db, redis, authMiddleware }) {
       bianChar,
       yao,
       castMethod,
+      castId,
     } = req.body
 
     if (!category || !question || !benName) {
@@ -101,6 +95,7 @@ function createDivinationRouter({ db, redis, authMiddleware }) {
       const cached = await cacheGet(redis, cacheKey)
       if (cached) {
         const recordId = await saveRecord(db, req.user.id, {
+          castId,
           category,
           question,
           benName,
@@ -137,6 +132,7 @@ function createDivinationRouter({ db, redis, authMiddleware }) {
       await cacheSet(redis, cacheKey, payload, INTERPRET_TTL_SEC)
 
       const recordId = await saveRecord(db, req.user.id, {
+        castId,
         category,
         question,
         benName,

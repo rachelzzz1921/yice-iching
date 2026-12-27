@@ -2,21 +2,23 @@
  * 易经六爻计算引擎
  * 纯函数，零副作用，幂等
  *
- * 八卦编号（先天）:
+ * 原有接口的八卦编号（保留此编号，梅花数另作转换）:
  * 1=乾 2=坤 3=震 4=巽 5=坎 6=离 7=艮 8=兑
  */
 
+// 各卦都按初爻到上爻排列。六爻的前三位是下卦，后三位是上卦。
 const BAGUA = {
   1: { name: '乾', nature: '天', yao: [1,1,1], wuxing: '金' },
   2: { name: '坤', nature: '地', yao: [0,0,0], wuxing: '土' },
-  3: { name: '震', nature: '雷', yao: [0,0,1], wuxing: '木' },
-  4: { name: '巽', nature: '风', yao: [1,1,0], wuxing: '木' },
+  3: { name: '震', nature: '雷', yao: [1,0,0], wuxing: '木' },
+  4: { name: '巽', nature: '风', yao: [0,1,1], wuxing: '木' },
   5: { name: '坎', nature: '水', yao: [0,1,0], wuxing: '水' },
   6: { name: '离', nature: '火', yao: [1,0,1], wuxing: '火' },
-  7: { name: '艮', nature: '山', yao: [1,0,0], wuxing: '土' },
-  8: { name: '兑', nature: '泽', yao: [0,1,1], wuxing: '金' },
+  7: { name: '艮', nature: '山', yao: [0,0,1], wuxing: '土' },
+  8: { name: '兑', nature: '泽', yao: [1,1,0], wuxing: '金' },
 }
 
+// 键的顺序是上卦编号-下卦编号，例如 2-1 为地天泰。
 const GUA64 = {
   '1-1': { id: 1,  name: '乾',  char: '䷀' },
   '1-2': { id: 12, name: '否',  char: '䷋' },
@@ -84,61 +86,39 @@ const GUA64 = {
   '8-8': { id: 58, name: '兑',  char: '䷹' },
 }
 
-function getChangedGua(guaNum, changingLine) {
-  const yao = [...BAGUA[guaNum].yao]
-  const lineIndex = changingLine - 1
-  if (lineIndex < 3) {
-    yao[lineIndex] = yao[lineIndex] === 1 ? 0 : 1
-    return Object.keys(BAGUA).find(k =>
-      BAGUA[k].yao.join('') === yao.join('')
-    )
+const NUM_BY_BITS = new Map(
+  Object.entries(BAGUA).map(([num, tri]) => [tri.yao.join(''), Number(num)])
+)
+
+function lookup(bits) {
+  const lower = NUM_BY_BITS.get(bits.slice(0, 3).join(''))
+  const upper = NUM_BY_BITS.get(bits.slice(3).join(''))
+  const gua = GUA64[upper + '-' + lower]
+  if (!gua) throw new Error('六爻须由六个阴阳值组成')
+  return {
+    ...gua,
+    lower: { num: lower, ...BAGUA[lower] },
+    upper: { num: upper, ...BAGUA[upper] },
   }
-  return null
+}
+
+// 静卦无变卦。多爻动时一次翻转所有动爻，首个动爻仍供旧接口取爻辞。
+function calculateFromYao(bits, changingLines) {
+  if (bits.length !== 6 || bits.some((b) => b !== 0 && b !== 1)) throw new Error('六爻格式错误')
+  if (changingLines.some((n) => !Number.isInteger(n) || n < 1 || n > 6)) throw new Error('变爻须为1-6')
+  const changingLine = changingLines[0] ?? null
+  return {
+    benGua: { ...lookup(bits), yao: bits },
+    bianGua: changingLine ? lookup(bits.map((b, i) => changingLines.includes(i + 1) ? 1 - b : b)) : null,
+    changingLine,
+    changingYao: changingLine ? bits[changingLine - 1] : null,
+  }
 }
 
 function calculate(lower, upper, changingLine) {
-  if (lower < 1 || lower > 8) throw new Error('下卦编号须为1-8')
-  if (upper < 1 || upper > 8) throw new Error('上卦编号须为1-8')
-  if (changingLine < 1 || changingLine > 6) throw new Error('变爻须为1-6')
-
-  const guaKey = `${lower}-${upper}`
-  const benGua = GUA64[guaKey]
-  if (!benGua) throw new Error(`卦象不存在: ${guaKey}`)
-
-  let bianLower = lower
-  let bianUpper = upper
-
-  if (changingLine <= 3) {
-    const changedLowerNum = getChangedGua(lower, changingLine)
-    if (changedLowerNum) bianLower = parseInt(changedLowerNum)
-  } else {
-    const upperLineIndex = changingLine - 3
-    const changedUpperNum = getChangedGua(upper, upperLineIndex)
-    if (changedUpperNum) bianUpper = parseInt(changedUpperNum)
-  }
-
-  const bianGuaKey = `${bianLower}-${bianUpper}`
-  const bianGua = GUA64[bianGuaKey]
-
-  const lowerYao = BAGUA[lower].yao
-  const upperYao = BAGUA[upper].yao
-  const allYao = [...lowerYao, ...upperYao]
-
-  return {
-    benGua: {
-      ...benGua,
-      lower: { num: lower, ...BAGUA[lower] },
-      upper: { num: upper, ...BAGUA[upper] },
-      yao: allYao,
-    },
-    bianGua: bianGua ? {
-      ...bianGua,
-      lower: { num: bianLower, ...BAGUA[bianLower] },
-      upper: { num: bianUpper, ...BAGUA[bianUpper] },
-    } : null,
-    changingLine,
-    changingYao: allYao[changingLine - 1],
-  }
+  if (!Number.isInteger(lower) || !BAGUA[lower]) throw new Error('下卦编号须为1-8')
+  if (!Number.isInteger(upper) || !BAGUA[upper]) throw new Error('上卦编号须为1-8')
+  return calculateFromYao([...BAGUA[lower].yao, ...BAGUA[upper].yao], [changingLine])
 }
 
 function coinToYao(coin1, coin2, coin3) {
@@ -153,10 +133,12 @@ function coinToYao(coin1, coin2, coin3) {
 }
 
 function meihuaCalculate(num1, num2, changingLine) {
-  const lower = num1 % 8 || 8
-  const upper = num2 % 8 || 8
+  // 原版梅花输入的顺序为乾兑离震巽坎艮坤。
+  const order = [1, 8, 6, 3, 4, 5, 7, 2]
+  const lower = order[(num1 % 8 || 8) - 1]
+  const upper = order[(num2 % 8 || 8) - 1]
   const line = changingLine % 6 || 6
   return calculate(lower, upper, line)
 }
 
-module.exports = { calculate, coinToYao, meihuaCalculate, BAGUA, GUA64 }
+module.exports = { calculate, calculateFromYao, coinToYao, meihuaCalculate, BAGUA, GUA64 }

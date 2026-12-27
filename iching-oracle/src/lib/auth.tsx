@@ -1,3 +1,4 @@
+import { PORTABLE } from "@/lib/build-mode";
 import {
   createContext,
   useCallback,
@@ -139,7 +140,23 @@ async function establishGuestSession(): Promise<{
   }
 }
 
+const webOnly = async (): Promise<never> => { throw new Error("请在网页版使用账号功能。"); };
+const localSession: AuthState = {
+  user: { id: 0, nickname: "游客", email: "guest@guest.local", is_guest: true },
+  loading: false,
+  guestMode: "offline",
+  login: webOnly, register: webOnly, upgradeAccount: webOnly,
+  loginAsGuest: async () => "offline",
+  logout: () => {},
+  refresh: async () => {},
+};
+
 export function AuthProvider({ children }: { children: ReactNode }) {
+  if (PORTABLE) return <AuthContext.Provider value={localSession}>{children}</AuthContext.Provider>;
+  return <WebAuthProvider>{children}</WebAuthProvider>;
+}
+
+function WebAuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(() => {
     const token = typeof window !== "undefined" ? getToken() : null;
     return token ? readCachedUser() : null;
