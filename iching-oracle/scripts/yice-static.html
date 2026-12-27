@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>易测 — 易经六爻 · 在线问卜</title>
+  <meta name="description" content="静心一问，观象而决。本地起卦与解读，无需登录。" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Noto+Serif+SC:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500&family=Ma+Shan+Zheng&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --background: #F5F2EA;
+      --foreground: #2C2C2A;
+      --card: #FBF9F3;
+      --muted: #5C5A55;
+      --border: color-mix(in srgb, #8A7A55 28%, transparent);
+      --gold: #B8860B;
+      --gold-bg: color-mix(in srgb, #B8860B 8%, transparent);
+      --paper: #FBF9F3;
+      --shadow: 0 8px 32px color-mix(in srgb, #2C2C2A 6%, transparent);
+      --font-serif: "Noto Serif SC", "Songti SC", serif;
+      --font-sans: "Inter", "Noto Sans SC", "PingFang SC", sans-serif;
+      --font-ritual: "Ma Shan Zheng", "Noto Serif SC", cursive;
+      --radius: 10px;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; background: var(--background); color: var(--foreground); font-family: var(--font-sans); }
+    body { padding: 12px 12px calc(16px + env(safe-area-inset-bottom)); }
+    button, input { font-family: inherit; }
+    button { cursor: pointer; }
+    a { color: inherit; }
+    .wrap { max-width: 52rem; margin: 0 auto; }
+    .paper {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+    .nav {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 12px 16px; border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--card) 90%, transparent);
+    }
+    .brand { display: flex; flex-direction: column; min-width: 0; text-decoration: none; }
+    .brand-name { font-family: var(--font-serif); letter-spacing: 0.35em; font-size: 14px; font-weight: 600; }
+    .brand-slogan { font-size: 11px; color: var(--muted); letter-spacing: 0.08em; margin-top: 2px; }
+    .nav-actions { display: flex; align-items: center; gap: 8px; }
+    .menu { position: relative; }
+    .menu-btn, .btn, .btn-ghost, .btn-gold, .btn-ink {
+      border-radius: 8px; border: 1px solid var(--border); background: transparent; color: var(--foreground);
+      padding: 8px 12px; font-size: 13px;
+    }
+    .menu-panel {
+      display: none; position: absolute; right: 0; top: calc(100% + 6px); z-index: 20;
+      min-width: 180px; background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+      padding: 8px; box-shadow: var(--shadow);
+    }
+    .menu.open .menu-panel { display: grid; gap: 4px; }
+    .menu-item { display: block; text-decoration: none; padding: 8px 10px; border-radius: 8px; font-size: 13px; }
+    .menu-item:hover, .menu-item.is-active { background: var(--gold-bg); }
+    .btn-gold {
+      background: color-mix(in srgb, var(--gold) 16%, var(--card));
+      border-color: color-mix(in srgb, var(--gold) 40%, var(--border));
+      font-family: var(--font-serif); letter-spacing: 0.16em; font-weight: 600;
+    }
+    .btn-ink { background: var(--foreground); color: var(--card); border-color: var(--foreground); }
+    .btn-ghost { color: var(--muted); }
+    .btn-danger { color: #8B2323; border-color: color-mix(in srgb, #8B2323 30%, transparent); background: color-mix(in srgb, #8B2323 6%, transparent); }
+    .main { padding: 24px 20px 32px; }
+    @media (min-width: 640px) { .main { padding: 32px 32px 40px; } .nav { padding: 14px 22px; } }
+    .home { text-align: center; padding: 48px 12px 28px; }
+    .ritual { font-family: var(--font-ritual); color: var(--gold); letter-spacing: 0.35em; font-size: 18px; }
+    .home h1 { font-family: var(--font-serif); font-weight: 500; font-size: clamp(22px, 4vw, 32px); margin: 16px 0 28px; }
+    .home-cta { display: inline-flex; align-items: center; gap: 8px; padding: 14px 28px; font-size: 15px; }
+    .home-foot { margin-top: 28px; font-size: 13px; color: var(--muted); }
+    .home-foot a { margin: 0 8px; }
+    .step-bar { display: flex; align-items: center; gap: 0; margin: 0 auto 24px; max-width: 22rem; }
+    .step-item { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+    .step-item.active { color: var(--foreground); font-weight: 600; }
+    .step-dot {
+      width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
+      border: 1px solid var(--border); font-size: 11px;
+    }
+    .step-item.active .step-dot, .step-item.done .step-dot { background: var(--foreground); color: var(--card); border-color: var(--foreground); }
+    .step-line { flex: 1; height: 1px; background: var(--border); margin: 0 6px; }
+    .back { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); text-decoration: none; margin-bottom: 10px; }
+    .cats, .methods { display: grid; gap: 8px; }
+    .cats { grid-template-columns: repeat(5, 1fr); }
+    @media (max-width: 520px) { .cats { grid-template-columns: repeat(3, 1fr); } }
+    .methods { grid-template-columns: 1fr 1fr; }
+    .chip, .q-btn, .method-card, .hist-item, .learn-item {
+      border: 1px solid var(--border); background: color-mix(in srgb, var(--background) 55%, transparent);
+      border-radius: 8px; text-align: left;
+    }
+    .chip { padding: 8px 6px; font-size: 13px; text-align: center; }
+    .chip.on, .q-btn.on, .method-card.on { border-color: var(--gold); background: var(--gold-bg); }
+    .q-btn { width: 100%; padding: 10px 12px; font-size: 14px; margin-bottom: 8px; }
+    .method-card { padding: 14px; }
+    .method-card b { display: block; font-family: var(--font-serif); font-weight: 600; margin-bottom: 4px; }
+    .method-card span { font-size: 12px; color: var(--muted); }
+    .hint { font-size: 12px; color: var(--muted); margin: 0 0 10px; }
+    .input {
+      width: 100%; border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px;
+      background: var(--card); color: var(--foreground); font-size: 14px;
+    }
+    .row-end { display: flex; justify-content: flex-end; margin-top: 18px; }
+    .altar { margin-top: 18px; border: 1px solid var(--border); border-radius: 12px; padding: 18px; text-align: center; }
+    .yao-stack { display: flex; flex-direction: column-reverse; align-items: center; gap: 6px; margin: 16px 0; }
+    .yao-row { display: flex; align-items: center; gap: 8px; }
+    .bar { height: 7px; border-radius: 2px; background: var(--foreground); }
+    .bar.yin { display: flex; gap: 8px; }
+    .bar.yin i { display: block; height: 7px; width: 24px; border-radius: 2px; background: var(--foreground); }
+    .bar.yang { width: 56px; }
+    .bar.chg, .bar.chg i { background: var(--gold); }
+    .meihua-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .slot { border: 1px solid color-mix(in srgb, #7a2f5b 30%, var(--border)); border-radius: 10px; padding: 10px; background: #fff8fb; }
+    .slot label { display: block; font-size: 11px; letter-spacing: 0.2em; color: #7a2f5b; margin-bottom: 6px; }
+    .direct-grid { display: grid; gap: 8px; }
+    .direct-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .num-btns { display: flex; gap: 6px; }
+    .num-btns button { min-width: 36px; padding: 6px 0; }
+    .num-btns button.on { background: var(--foreground); color: var(--card); }
+    .hex-head { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
+    .hex-pair { display: flex; align-items: center; gap: 16px; }
+    .hex-one { text-align: center; }
+    .hex-char { font-size: 42px; line-height: 1; }
+    .hex-name { font-size: 12px; color: var(--muted); margin-top: 6px; }
+    .tag { font-size: 11px; border: 1px solid var(--border); border-radius: 999px; padding: 2px 8px; color: var(--gold); }
+    .facts, .block { border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; margin-bottom: 14px; }
+    .kicker { font-size: 10px; letter-spacing: 0.16em; color: var(--gold); margin: 0 0 6px; }
+    .divider { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 10px; letter-spacing: 0.18em; margin: 8px 0 14px; }
+    .divider:before, .divider:after { content: ""; flex: 1; height: 1px; background: var(--border); }
+    .classic { border-left: 2px solid var(--border); padding-left: 12px; margin: 8px 0; }
+    .classic .lab { font-size: 10px; color: var(--muted); }
+    .classic .txt { font-family: var(--font-serif); font-size: 13px; line-height: 1.75; margin: 4px 0; }
+    .plain { margin-top: 6px; background: var(--gold-bg); border: 1px solid color-mix(in srgb, var(--gold) 18%, transparent); border-radius: 6px; padding: 8px 10px; font-size: 12px; line-height: 1.7; }
+    .headline { border: 1px solid color-mix(in srgb, var(--gold) 30%, var(--border)); background: var(--gold-bg); border-radius: 10px; padding: 14px 16px; margin-bottom: 14px; }
+    .headline p { font-family: var(--font-serif); font-size: 15px; line-height: 1.7; margin: 0; }
+    .dim h3 { font-family: var(--font-serif); font-size: 15px; font-weight: 600; margin: 0 0 8px; }
+    .dim li { font-size: 13px; line-height: 1.75; color: color-mix(in srgb, var(--foreground) 88%, transparent); margin: 0 0 6px; }
+    .verdict { margin-top: 8px; }
+    .verdict .big { font-family: var(--font-serif); font-size: 16px; line-height: 1.7; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+    .actions .btn, .actions .btn-gold, .actions .btn-ink, .actions .btn-danger { flex: 1; min-width: 110px; text-align: center; text-decoration: none; }
+    .hist-item { display: flex; width: 100%; align-items: center; gap: 12px; padding: 12px 14px; text-decoration: none; margin-bottom: 8px; }
+    .hist-char { font-size: 26px; width: 36px; text-align: center; }
+    .hist-q { font-size: 14px; }
+    .hist-meta { font-size: 11px; color: var(--muted); margin-top: 4px; }
+    .empty { text-align: center; padding: 36px 12px; color: var(--muted); border: 1px dashed var(--border); border-radius: 10px; }
+    .learn-item { width: 100%; padding: 12px 14px; margin-bottom: 8px; }
+    .learn-item .q { font-family: var(--font-serif); }
+    .learn-item .a { display: none; font-size: 13px; line-height: 1.75; color: var(--muted); margin-top: 8px; }
+    .learn-item.open .a { display: block; }
+    .quote { color: var(--gold); font-family: var(--font-serif); margin-top: 8px; }
+    .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+    .footer-brand { display: none; }
+    @media (max-width: 640px) {
+      .footer-brand { display: block; border-top: 1px solid var(--border); padding: 12px 16px; font-size: 12px; color: var(--muted); }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="paper">
+      <header class="nav">
+        <a class="brand" href="#/" data-act="go" data-to="home">
+          <span class="brand-name">易测</span>
+          <span class="brand-slogan">让天下没有难做的决策</span>
+        </a>
+        <div class="nav-actions">
+          <div class="menu" id="menu">
+            <button class="menu-btn" type="button" data-act="menu" id="menu-btn">菜单</button>
+            <div class="menu-panel">
+              <a class="menu-item" href="#/" data-act="go" data-to="home">首页</a>
+              <a class="menu-item" href="#/divine" data-act="go" data-to="divine">起卦问卜</a>
+              <a class="menu-item" href="#/history" data-act="go" data-to="history">历史卦象</a>
+              <a class="menu-item" href="#/learn" data-act="go" data-to="learn">十问入门</a>
+            </div>
+          </div>
+          <a class="btn-gold" href="#/divine" data-act="go" data-to="divine">起卦</a>
+        </div>
+      </header>
+      <main class="main" id="app"></main>
+      <div class="footer-brand">易测 · 让天下没有难做的决策</div>
+    </div>
+  </div>
+  <!--BUNDLE-->
+  <!--APP-->
+</body>
+</html>
