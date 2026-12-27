@@ -17,7 +17,8 @@
     "test:experience": "node scripts/test-original.cjs && node scripts/test-original.cjs --mobile",
     "test:consistency": "node scripts/test-consistency.mjs",
     "test:web": "node scripts/test-web.mjs",
-    "test:design": "node scripts/test-design.mjs"
+    "test:design": "node scripts/test-design.mjs",
+    "build:database": "node scripts/export-database.mjs"
   },
   "dependencies": {
     "@cloudflare/vite-plugin": "^1.25.5",
